@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PixelVerse</title>
+<meta name="description" content="Tạo ảnh, đổi phong cách và chỉnh sửa ảnh ngay trên điện thoại.">
+<meta name="theme-color" content="#0f1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PixelVerse">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="icons/icon-192.png" alt="" width="30" height="30">
+  <h1>PixelVerse</h1>
+  <button id="install" class="small" hidden>Cài lên màn hình</button>
+</header>
+
+<main id="view-create" hidden>
+  <h2>Tạo ảnh từ mô tả</h2>
+  <label for="prompt">Bạn muốn vẽ gì?</label>
+  <textarea id="prompt" rows="4" maxlength="400" placeholder="Ví dụ: chú mèo con đội nón lá ngồi bên hồ sen lúc bình minh"></textarea>
+  <h3>Phong cách</h3>
+  <div id="create-styles" class="chips" role="group" aria-label="Phong cách"></div>
+  <h3>Khung ảnh</h3>
+  <div id="create-shape" class="seg" role="group" aria-label="Khung ảnh"></div>
+  <button id="create-go" class="primary">Tạo ảnh</button>
+  <p class="note">Ảnh do mạng AI miễn phí AI Horde vẽ, cần có mạng và thường phải xếp hàng. Mô tả của bạn được gửi tới máy của tình nguyện viên, nên đừng ghi thông tin riêng tư.</p>
+</main>
+
+<main id="view-style" hidden>
+  <h2>Đổi phong cách ảnh</h2>
+  <button id="style-pick" class="drop"><svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg><b>Chọn ảnh từ điện thoại</b><span>Ảnh gốc của bạn không bị thay đổi</span></button>
+  <div id="style-work" hidden>
+    <div class="stage"><canvas id="style-src"></canvas><button id="style-change" class="small over">Đổi ảnh khác</button></div>
+    <h3>Chọn phong cách</h3>
+    <div id="style-list" class="styles" role="group" aria-label="Phong cách"></div>
+    <div id="strength-box"><h3>Độ mạnh</h3><div id="strength" class="seg" role="group" aria-label="Độ mạnh"></div></div>
+    <div id="subject-box" hidden><label for="subject">Trong ảnh có gì? (không bắt buộc)</label><input id="subject" maxlength="150" placeholder="Ví dụ: bé trai mặc áo vàng"></div>
+    <p id="style-note" class="note"></p>
+    <button id="style-go" class="primary">Xử lý ảnh</button>
+  </div>
+</main>
+
+<main id="view-edit" hidden>
+  <h2>Chỉnh sửa ảnh</h2>
+  <button id="edit-pick" class="drop"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13 7l4 4"/></svg><b>Chọn ảnh để chỉnh</b><span>Cắt, xoay, chỉnh màu, bộ lọc</span></button>
+  <div id="edit-work" hidden>
+    <div class="stage" id="edit-stage"><div id="edit-wrap"><canvas id="edit-canvas"></canvas><div id="crop" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
+    <div class="row"><button id="undo" disabled>Hoàn tác</button><button id="reset" disabled>Về ảnh gốc</button><button id="edit-change">Đổi ảnh</button></div>
+    <div id="tools" class="seg" role="group" aria-label="Công cụ"></div>
+    <section id="tool-crop"><div id="ratios" class="chips" role="group" aria-label="Tỉ lệ cắt"></div><button id="crop-go" class="wide">Cắt theo khung</button></section>
+    <section id="tool-rotate" class="grid2" hidden><button data-op="left">Xoay trái</button><button data-op="right">Xoay phải</button><button data-op="flipx">Lật ngang</button><button data-op="flipy">Lật dọc</button></section>
+    <section id="tool-color" hidden></section>
+    <section id="tool-filter" class="styles" hidden></section>
+    <button id="edit-done" class="primary">Xong, xem kết quả</button>
+  </div>
+</main>
+
+<main id="view-library" hidden>
+  <h2>Thư viện của tôi</h2>
+  <p id="lib-info" class="note"></p>
+  <div id="lib-grid"></div>
+  <div id="lib-empty" class="empty" hidden><b>Chưa có ảnh nào</b><span>Ảnh bạn lưu trong app sẽ nằm ở đây, chỉ trên máy này.</span><button id="lib-start" class="wide">Đổi phong cách một ảnh</button></div>
+</main>
+
+<nav aria-label="Chức năng">
+  <button data-tab="create"><svg viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>Tạo ảnh</button>
+  <button data-tab="style"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c2 0 2-2 1-3s0-3 2-3h3a3 3 0 003-3c0-5-4-9-9-9z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/></svg>Phong cách</button>
+  <button data-tab="edit"><svg viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></svg>Chỉnh sửa</button>
+  <button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1"/></svg>Thư viện</button>
+</nav>
+
+<dialog id="busy" class="card" aria-live="polite"><div class="bar"><i></i></div><b id="busy-title"></b><p id="busy-text"></p><button id="busy-cancel" class="wide">Hủy</button></dialog>
+
+<dialog id="result" class="full" aria-label="Kết quả">
+  <div class="top"><b id="result-title"></b><button id="result-close" class="small">Đóng</button></div>
+  <div class="stage"><img id="result-img" alt="Ảnh kết quả"></div>
+  <button id="compare" class="wide">Giữ để xem ảnh gốc</button>
+  <p id="result-note" class="note"></p>
+  <div class="actions">
+    <button id="r-download" class="primary">Tải về điện thoại</button>
+    <button id="r-save">Lưu vào thư viện</button>
+    <button id="r-again">Tạo lại</button>
+    <button id="r-edit">Chỉnh sửa</button>
+    <button id="r-style">Đổi phong cách</button>
+    <button id="r-delete" class="danger">Xóa ảnh</button>
+  </div>
+</dialog>
+
+<dialog id="ask" class="card"><b id="ask-title"></b><div id="ask-text"></div><button id="ask-yes" class="primary"></button><button id="ask-no" class="wide"></button></dialog>
+<div id="toast" role="status"></div>
+<input id="file" type="file" accept="image/*" hidden>
+<noscript>PixelVerse cần bật JavaScript để hoạt động.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
