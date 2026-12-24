@@ -11,7 +11,7 @@ const S = {
   cartoon: { name: 'Hoạt hình 2D', p: '2d cartoon illustration, clean bold outlines, flat vibrant colors', m: ['Fustercluck', ...GEN] },
   c3d: { name: 'Hoạt hình 3D', ai: true, p: '3d animated movie character render, smooth stylized features, big expressive eyes, soft studio lighting, highly detailed 3d render', m: GEN },
   pixel: { name: 'Pixel Art', p: 'pixel art, 16-bit retro game sprite style, limited palette', m: ['AlbedoBase XL (SDXL)', 'AIO Pixel Art', ...GEN] },
-  anime: { name: 'Anime', p: 'anime style illustration, detailed anime key visual, beautiful lighting', m: ANI },
+  anime: { name: 'Anime', ai: true, p: 'anime style illustration, detailed anime key visual, beautiful lighting', m: ANI },
   manga: { name: 'Manga', p: 'black and white manga panel, ink lineart, screentone, monochrome', m: ANI },
   game: { name: 'Phong cách game', p: 'video game concept art, stylized character art, dramatic lighting, detailed', m: GEN },
   fantasy: { name: 'Fantasy', p: 'epic fantasy art, magical atmosphere, glowing light, intricate digital painting', m: GEN },
@@ -96,18 +96,20 @@ function runStyle(im, style, strength, { progress, signal } = {}) {
     getWorker().postMessage({ id, im, style, strength, threads });
   });
 }
-async function runAnime(src, strength, signal) {
+async function runAI(src, style, strength, signal) {
+  const mb = v => v.toFixed(0);
   const progress = (stage, v) => {
-    if (stage === 'load') { bar(v); $('busy-title').textContent = 'Đang tải bộ vẽ Anime'; $('busy-text').textContent = `${Math.round(v * 19)} / 19 MB. Chỉ tải một lần, sau đó dùng được cả khi mất mạng.`; }
-    else { bar(null); $('busy-title').textContent = 'AI đang vẽ lại ảnh'; $('busy-text').textContent = 'Chạy ngay trên điện thoại của bạn, thường mất vài giây tới nửa phút.'; }
+    if (stage === 'load') { bar(v[0] / v[1]); $('busy-title').textContent = 'Đang tải bộ vẽ ' + S[style].name; $('busy-text').textContent = `${mb(v[0])} / ${mb(v[1])} MB. Chỉ tải một lần, sau đó dùng được cả khi mất mạng.`; }
+    else { bar(null); $('busy-title').textContent = 'AI đang vẽ lại ảnh'; $('busy-text').textContent = 'Chạy ngay trên điện thoại của bạn, thường mất vài giây.'; }
   };
-  const go = () => runStyle(pixels(fit(src, 640, 32)), 'anime', strength, { progress, signal });
+  const go = () => runStyle(pixels(fit(src, 800, 32)), style, strength, { progress, signal });
+  const explain = e => e.name === 'AbortError' ? e : e.message === 'noface' ? new Error('Không thấy khuôn mặt nào rõ trong ảnh. Chibi cần ảnh chụp người nhìn thẳng, đủ sáng.')
+    : /download|fetch|network|load failed/i.test(e.message) ? new Error(`Chưa tải được bộ vẽ ${S[style].name}. Bạn kiểm tra mạng rồi thử lại.`) : null;
   try { return await go(); }
   catch (e) {
-    if (e.name === 'AbortError') throw e;
-    if (/download|fetch|network|load failed/i.test(e.message)) throw new Error('Chưa tải được bộ vẽ Anime. Bạn kiểm tra mạng rồi thử lại.');
+    if (explain(e)) throw explain(e);
     killWorker(e); threads = 1; // máy không hỗ trợ đa luồng: chạy lại một luồng
-    try { return await go(); } catch (e2) { if (e2.name === 'AbortError') throw e2; throw new Error('Điện thoại này không đủ bộ nhớ để chạy Anime. Bạn đóng bớt ứng dụng hoặc chọn phong cách khác.'); }
+    try { return await go(); } catch (e2) { throw explain(e2) || new Error('Điện thoại này không đủ bộ nhớ để chạy phong cách này. Bạn đóng bớt ứng dụng hoặc chọn phong cách khác.'); }
   }
 }
 
@@ -169,7 +171,7 @@ let cStyle = localStorage.cStyle in S ? localStorage.cStyle : 'anime', shape = l
 choices($('create-styles'), Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.name])), cStyle, k => localStorage.cStyle = cStyle = k);
 choices($('create-shape'), Object.fromEntries(Object.entries(SHAPES).map(([k, v]) => [k, v[0]])), shape, k => localStorage.shape = shape = k);
 $('prompt').value = localStorage.prompt || ''; $('prompt').oninput = () => localStorage.prompt = $('prompt').value;
-const waitText = s => s.running ? 'Một máy AI đang vẽ ảnh của bạn.' : `Còn ${s.queue} lượt phía trước, chờ khoảng ${s.wait < 60 ? s.wait + ' giây' : Math.ceil(s.wait / 60) + ' phút'}.`;
+const waitText = s => s.running ? 'Một máy AI đang vẽ ảnh của bạn.' : `Còn ${s.queue} lượt phía trước, chờ khoảng ${s.wait < 60 ? s.wait + ' giây' : Math.ceil(s.wait / 60) + ' phút'}. Bạn giữ app mở nhé.`;
 const online = () => { if (!navigator.onLine) throw new Error('Chức năng này cần có mạng. Bạn bật Wi-Fi hoặc 4G rồi thử lại.'); };
 async function english(text, signal) {
   if (!isVietnamese(text)) return text;
@@ -185,7 +187,7 @@ async function createImage() {
     const { blob } = await generate({ prompt: `${en}, ${st.p}`, negative: NEG, models: st.m, width, height }, s => $('busy-text').textContent = waitText(s), signal);
     return { blob: await toBlob(fit(await readImage(blob), 2048)), en };
   });
-  if (r) showResult({ blob: r.blob, title: st.name, note: r.en !== text ? `AI đã hiểu là: ${r.en}` : isVietnamese(text) ? 'Chưa dịch được mô tả nên ảnh có thể lệch ý. Bạn thử tạo lại.' : '', again: createImage });
+  if (r) showResult({ blob: r.blob, title: st.name, note: (r.en !== text ? `AI đã hiểu là: ${r.en}` : isVietnamese(text) ? 'Chưa dịch được mô tả nên ảnh có thể lệch ý. Bạn thử tạo lại.' : ''), again: createImage });
 }
 $('create-go').onclick = createImage;
 
@@ -205,40 +207,26 @@ function tile(k, name, src, badge) {
 }
 async function drawStyles() {
   const run = ++thumbRun, small = squareThumb(sImg, 176), box = $('style-list');
-  box.replaceChildren(...Object.entries(S).map(([k, v]) => { const b = tile(k, v.name, small, v.ai ? 'AI mạng' : k === 'anime' ? 'AI' : ''); b.onclick = () => selectStyle(k); return b; }));
+  box.replaceChildren(...Object.entries(S).map(([k, v]) => { const b = tile(k, v.name, small, v.ai ? 'AI' : ''); b.onclick = () => selectStyle(k); return b; }));
   selectStyle(sStyle);
   for (const [k, v] of Object.entries(S)) {
-    if (v.ai || k === 'anime') continue;
+    if (v.ai) continue;
     try { const o = fromPixels(await runStyle(pixels(small), k, 1)); if (run !== thumbRun) return; const c = box.querySelector(`[data-k=${k}] canvas`); const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(o, 0, 0, c.width, c.height); } catch { return; }
   }
 }
 function selectStyle(k) {
-  sStyle = k; press($('style-list'), k); $('subject-box').hidden = !S[k].ai;
-  $('style-note').textContent = S[k].ai ? 'Phong cách này cần AI trên mạng: ảnh được gửi tới máy tình nguyện viên của AI Horde, thường phải xếp hàng. AI vẽ lại nên khuôn mặt có thể khác ảnh gốc.'
-    : k === 'anime' ? 'AI chạy ngay trên điện thoại, ảnh không gửi đi đâu. Lần đầu cần tải 19 MB.' : 'Xử lý ngay trên điện thoại, ảnh không gửi đi đâu và dùng được khi mất mạng.';
+  sStyle = k; press($('style-list'), k);
+  $('style-note').textContent = 'Xử lý ngay trên điện thoại, ảnh không gửi đi đâu.' + (k === 'chibi' ? ' Chibi phóng to đầu và vẽ lại, cần ảnh thấy rõ mặt.' : '') + (S[k].ai ? ' Lần đầu cần tải khoảng 20 MB.' : ' Dùng được khi mất mạng.');
 }
 choices($('strength'), { 0: 'Nhẹ', 1: 'Vừa', 2: 'Mạnh' }, strength, k => strength = k);
 async function processStyle() {
   const k = sStyle, st = S[k], lv = +strength;
-  if (st.ai && !localStorage.hordeOk) {
-    if (!await ask('Gửi ảnh lên mạng?', [`${st.name} chưa chạy được trên điện thoại. App sẽ gửi ảnh này tới máy tính của người lạ trong mạng AI miễn phí AI Horde để vẽ lại.`, 'Bạn đừng gửi ảnh riêng tư, giấy tờ hay ảnh trẻ em.'], 'Đồng ý gửi ảnh', 'Không gửi')) return;
-    localStorage.hordeOk = 1;
-  }
   const r = await withBusy('Đang xử lý ảnh', st.name, async signal => {
-    if (st.ai) {
-      online(); const subj = $('subject').value.trim(), en = subj ? await english(subj, signal) : '';
-      $('busy-title').textContent = 'Đang vẽ lại ảnh'; $('busy-text').textContent = 'Đang tìm máy AI rảnh.';
-      const f = 1024 / Math.max(sImg.width, sImg.height), r64 = v => Math.max(512, Math.round(v * f / 64) * 64), c = cv(r64(sImg.width), r64(sImg.height));
-      c2d(c).drawImage(sImg, 0, 0, c.width, c.height);
-      const source = c.toDataURL('image/jpeg', .9).split(',')[1];
-      const { blob } = await generate({ prompt: `${en ? en + ', ' : ''}${st.p}`, negative: NEG, models: st.m, width: c.width, height: c.height, source, denoise: [.45, .58, .7][lv] }, s => $('busy-text').textContent = waitText(s), signal);
-      const o = cv(sImg.width, sImg.height); const g = c2d(o); g.imageSmoothingQuality = 'high'; g.drawImage(await readImage(blob), 0, 0, o.width, o.height); return toBlob(o);
-    }
-    if (k === 'anime') { const a = fromPixels(await runAnime(sImg, lv, signal)), o = cv(sImg.width, sImg.height), g = c2d(o); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, o.width, o.height); return toBlob(o); }
+    if (st.ai) { const a = fromPixels(await runAI(sImg, k, lv, signal)), o = cv(sImg.width, sImg.height), g = c2d(o); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, o.width, o.height); return toBlob(o); }
     try { return await toBlob(fromPixels(await runStyle(pixels(sImg), k, lv, { signal })), k === 'pixel' ? 'image/png' : 'image/jpeg'); }
     catch (e) { throw e.name === 'AbortError' ? e : new Error('Điện thoại không đủ bộ nhớ để xử lý ảnh này. Bạn đóng bớt ứng dụng rồi thử lại.'); }
   });
-  if (r) showResult({ blob: r, before: await toBlob(sImg), title: st.name, again: st.ai ? processStyle : null });
+  if (r) showResult({ blob: r, before: await toBlob(sImg), title: st.name });
 }
 $('style-go').onclick = processStyle;
 

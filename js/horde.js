@@ -18,7 +18,7 @@ async function call(path, opt = {}) {
 // Chỉ dùng model đang thật sự có máy phục vụ.
 async function pickModels(prefs, signal) {
   const live = new Map((await call('status/models?type=image', { signal })).filter(m => m.count > 0).map(m => [m.name, m]));
-  const found = prefs.filter(n => live.has(n));
+  const found = prefs.filter(n => live.has(n)).sort((a, b) => live.get(a).eta - live.get(b).eta);
   if (!found.length) throw new HordeError('Hiện chưa có máy AI miễn phí nào phục vụ phong cách này. Bạn thử lại sau.');
   return found.slice(0, 3);
 }
@@ -39,12 +39,11 @@ export async function translate(text, signal) {
   return null;
 }
 
-export async function generate({ prompt, negative, models, width, height, source, denoise, steps = 24, cfg = 6 }, onStatus, signal) {
+export async function generate({ prompt, negative, models, width, height, steps = 24, cfg = 6 }, onStatus, signal) {
   const body = {
     prompt: `${prompt} ### ${negative}`, nsfw: false, censor_nsfw: true, r2: false, shared: false, allow_downgrade: true, slow_workers: true,
     models: await pickModels(models, signal),
-    params: { sampler_name: 'k_euler_a', cfg_scale: cfg, steps, width, height, n: 1, karras: true, clip_skip: 2, ...(source && { denoising_strength: denoise }) },
-    ...(source && { source_image: source, source_processing: 'img2img' }),
+    params: { sampler_name: 'k_euler_a', cfg_scale: cfg, steps, width, height, n: 1, karras: true, clip_skip: 2 },
   };
   const { id } = await call('generate/async', { method: 'POST', signal, body: JSON.stringify(body) });
   const start = Date.now(); let done = false, fails = 0;
@@ -56,7 +55,7 @@ export async function generate({ prompt, negative, models, width, height, source
       catch (e) { if (e.name === 'AbortError' || ++fails > 5) throw e; continue; }
       if (c.faulted || c.is_possible === false) throw new HordeError('Hiện chưa có máy AI nào nhận ảnh này. Bạn thử lại sau.');
       if (c.done) break;
-      if (Date.now() - start > 10 * 60e3) throw new HordeError('Chờ quá 10 phút mà chưa có kết quả. Bạn thử lại lúc vắng hơn.');
+      if (Date.now() - start > 19 * 60e3) throw new HordeError('Chờ gần 20 phút mà chưa có kết quả. Bạn thử lại lúc vắng hơn.');
       onStatus({ queue: c.queue_position, wait: c.wait_time, running: c.processing > 0 });
     }
     const g = (await call('generate/status/' + id, { signal })).generations[0]; done = true;
