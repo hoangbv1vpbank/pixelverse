@@ -12,6 +12,7 @@ async function call(path, opt = {}) {
   if (r.status === 429) throw new HordeError('AI miễn phí đang quá đông. Bạn thử lại sau ít phút.');
   if (/kudos/i.test(b.rc || b.message || '')) throw new HordeError('AI miễn phí đang quá tải nên chưa nhận ảnh cỡ này. Bạn thử lại sau.');
   if (r.status === 400 && /prompt|filter|corrupt/i.test(b.rc || '')) throw new HordeError('Mô tả này bị bộ lọc nội dung từ chối. Bạn thử diễn đạt khác.');
+  if (r.status === 404) throw Object.assign(new HordeError('Đợi quá lâu nên AI miễn phí đã hủy lượt của bạn. Bạn thử lại lúc vắng hơn.'), { gone: true });
   throw new HordeError('AI miễn phí đang gặp lỗi. Bạn thử lại sau.');
 }
 
@@ -52,10 +53,10 @@ export async function generate({ prompt, negative, models, width, height, steps 
       await sleep(3500, signal);
       let c;
       try { c = await call('generate/check/' + id, { signal }); fails = 0; }
-      catch (e) { if (e.name === 'AbortError' || ++fails > 5) throw e; continue; }
+      catch (e) { if (e.name === 'AbortError' || e.gone || ++fails > 5) throw e; continue; }
       if (c.faulted || c.is_possible === false) throw new HordeError('Hiện chưa có máy AI nào nhận ảnh này. Bạn thử lại sau.');
       if (c.done) break;
-      if (Date.now() - start > 19 * 60e3) throw new HordeError('Chờ gần 20 phút mà chưa có kết quả. Bạn thử lại lúc vắng hơn.');
+      if (Date.now() - start > 35 * 60e3) throw new HordeError('Chờ 35 phút mà chưa có kết quả. Bạn thử lại lúc vắng hơn.');
       onStatus({ queue: c.queue_position, wait: c.wait_time, running: c.processing > 0 });
     }
     const g = (await call('generate/status/' + id, { signal })).generations[0]; done = true;

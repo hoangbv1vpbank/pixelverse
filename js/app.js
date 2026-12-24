@@ -5,19 +5,20 @@ import { generate, translate, isVietnamese } from './horde.js';
 const $ = id => document.getElementById(id);
 const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const NEG = 'text, watermark, signature, blurry, lowres, deformed, bad anatomy, extra limbs, extra fingers, nsfw, nudity';
-const GEN = ['AlbedoBase XL (SDXL)', 'SDXL 1.0', 'Fustercluck', 'Dreamshaper', 'Deliberate', 'stable_diffusion'];
-const ANI = ['AAM XL', 'Animagine XL', 'Anything v5', 'Counterfeit', 'Anything Diffusion', 'AlbedoBase XL (SDXL)'];
+// Chỉ dùng model nhẹ: máy tình nguyện nhận nhanh hơn nhiều so với SDXL.
+const GEN = ['Dreamshaper', 'Deliberate', 'Deliberate 3.0', 'stable_diffusion'];
+const ANI = ['Counterfeit', 'MeinaMix', 'ToonYou', 'Anything v5', 'Anything Diffusion'];
 const S = {
-  cartoon: { name: 'Hoạt hình 2D', p: '2d cartoon illustration, clean bold outlines, flat vibrant colors', m: ['Fustercluck', ...GEN] },
+  cartoon: { name: 'Hoạt hình 2D', p: '2d cartoon illustration, clean bold outlines, flat vibrant colors', m: ['ToonYou', 'Comic-Diffusion', ...GEN] },
   c3d: { name: 'Hoạt hình 3D', ai: true, p: '3d animated movie character render, smooth stylized features, big expressive eyes, soft studio lighting, highly detailed 3d render', m: GEN },
-  pixel: { name: 'Pixel Art', p: 'pixel art, 16-bit retro game sprite style, limited palette', m: ['AlbedoBase XL (SDXL)', 'AIO Pixel Art', ...GEN] },
+  pixel: { name: 'Pixel Art', p: 'pixel art, 16-bit retro game sprite style, limited palette', m: ['AIO Pixel Art', ...GEN] },
   anime: { name: 'Anime', ai: true, p: 'anime style illustration, detailed anime key visual, beautiful lighting', m: ANI },
   manga: { name: 'Manga', p: 'black and white manga panel, ink lineart, screentone, monochrome', m: ANI },
   game: { name: 'Phong cách game', p: 'video game concept art, stylized character art, dramatic lighting, detailed', m: GEN },
   fantasy: { name: 'Fantasy', p: 'epic fantasy art, magical atmosphere, glowing light, intricate digital painting', m: GEN },
   chibi: { name: 'Chibi', ai: true, p: 'cute chibi character, big head, small body, huge sparkling eyes, kawaii, simple background', m: ANI },
 };
-const SHAPES = { square: ['Vuông', 1024, 1024], tall: ['Dọc', 832, 1216], wide: ['Ngang', 1216, 832] };
+const SHAPES = { square: ['Vuông', 576, 576], tall: ['Dọc', 512, 640], wide: ['Ngang', 640, 512] };
 
 // ---- Tiện ích ----
 let toastT;
@@ -184,8 +185,8 @@ async function createImage() {
   const r = await withBusy('Đang gửi mô tả', '', async signal => {
     online(); const en = await english(text, signal);
     $('busy-title').textContent = 'Đang tạo ảnh'; $('busy-text').textContent = 'Đang tìm máy AI rảnh.';
-    const { blob } = await generate({ prompt: `${en}, ${st.p}`, negative: NEG, models: st.m, width, height }, s => $('busy-text').textContent = waitText(s), signal);
-    return { blob: await toBlob(fit(await readImage(blob), 2048)), en };
+    const { blob } = await generate({ prompt: `(${en.replace(/[()]/g, ' ')}:1.25), ${st.p}`, negative: NEG, models: st.m, width, height }, s => $('busy-text').textContent = waitText(s), signal);
+    return { blob: await toBlob(fit(await readImage(blob), 1152, 1, 1152)), en };
   });
   if (r) showResult({ blob: r.blob, title: st.name, note: (r.en !== text ? `AI đã hiểu là: ${r.en}` : isVietnamese(text) ? 'Chưa dịch được mô tả nên ảnh có thể lệch ý. Bạn thử tạo lại.' : ''), again: createImage });
 }
