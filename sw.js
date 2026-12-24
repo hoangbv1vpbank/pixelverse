@@ -1,4 +1,4 @@
-const CORE = 'pv-core-2', AI = 'pv-ai-1';
+const CORE = 'pv-core-3', AI = 'pv-ai-1';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/fx.js', 'js/db.js', 'js/horde.js', 'js/worker.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-180.png'];
 addEventListener('install', e => e.waitUntil(caches.open(CORE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CORE && k !== AI).map(k => caches.delete(k)))).then(() => clients.claim())));

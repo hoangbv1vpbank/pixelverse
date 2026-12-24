@@ -3,6 +3,7 @@ import { addImage, allImages, removeImage } from './db.js';
 import { generate, translate, isVietnamese } from './horde.js';
 
 const $ = id => document.getElementById(id);
+let store; try { store = self.localStorage; store.getItem('x'); } catch { store = {}; } // mở từ file tải về thì trình duyệt có thể chặn
 const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const NEG = 'text, watermark, signature, blurry, lowres, deformed, bad anatomy, extra limbs, extra fingers, nsfw, nudity';
 // Chỉ dùng model nhẹ: máy tình nguyện nhận nhanh hơn nhiều so với SDXL.
@@ -143,6 +144,10 @@ $('r-download').onclick = async () => {
   const d = new Date(), z = n => String(n).padStart(2, '0');
   const name = `PixelVerse_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${{ 'image/png': 'png', 'image/webp': 'webp' }[res.blob.type] || 'jpg'}`;
   const file = new File([res.blob], name, { type: res.blob.type });
+  if (self.PixelVerseAndroid) { // bản APK: ghi thẳng vào thư mục ảnh
+    const data = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(res.blob); });
+    return PixelVerseAndroid.save(data, name, res.blob.type) ? toast('Đã lưu vào Ảnh, album PixelVerse') : ask('Chưa tải được ảnh', 'Điện thoại không cho ghi ảnh. Bạn kiểm tra bộ nhớ còn trống rồi thử lại.', 'Đã hiểu', '');
+  }
   if (iOS && navigator.canShare?.({ files: [file] })) { // iPhone: "Lưu hình ảnh" đưa thẳng vào app Ảnh
     try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -156,7 +161,7 @@ $('r-save').onclick = async () => {
     $('r-save').textContent = 'Đã lưu'; toast('Đã lưu vào thư viện');
   } catch (e) {
     $('r-save').disabled = false;
-    ask('Chưa lưu được', e?.name === 'QuotaExceededError' ? 'Bộ nhớ dành cho app đã đầy. Bạn xóa bớt ảnh trong thư viện rồi lưu lại.' : 'Trình duyệt không cho lưu ảnh. Nếu đang ở chế độ ẩn danh, bạn mở lại ở chế độ thường. Bạn vẫn có thể tải ảnh về điện thoại.', 'Đã hiểu', '');
+    ask('Chưa lưu được', e?.name === 'QuotaExceededError' ? 'Bộ nhớ dành cho app đã đầy. Bạn xóa bớt ảnh trong thư viện rồi lưu lại.' : 'Trình duyệt không cho lưu vào thư viện khi mở từ file xem trước hoặc ở chế độ ẩn danh. Bạn vẫn tải được ảnh về điện thoại.', 'Đã hiểu', '');
   }
 };
 $('r-again').onclick = () => { $('result').close(); res.again(); };
@@ -168,10 +173,10 @@ $('r-delete').onclick = async () => {
 };
 
 // ---- 1. Tạo ảnh ----
-let cStyle = localStorage.cStyle in S ? localStorage.cStyle : 'anime', shape = localStorage.shape in SHAPES ? localStorage.shape : 'square';
-choices($('create-styles'), Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.name])), cStyle, k => localStorage.cStyle = cStyle = k);
-choices($('create-shape'), Object.fromEntries(Object.entries(SHAPES).map(([k, v]) => [k, v[0]])), shape, k => localStorage.shape = shape = k);
-$('prompt').value = localStorage.prompt || ''; $('prompt').oninput = () => localStorage.prompt = $('prompt').value;
+let cStyle = store.cStyle in S ? store.cStyle : 'anime', shape = store.shape in SHAPES ? store.shape : 'square';
+choices($('create-styles'), Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.name])), cStyle, k => store.cStyle = cStyle = k);
+choices($('create-shape'), Object.fromEntries(Object.entries(SHAPES).map(([k, v]) => [k, v[0]])), shape, k => store.shape = shape = k);
+$('prompt').value = store.prompt || ''; $('prompt').oninput = () => store.prompt = $('prompt').value;
 const waitText = s => s.running ? 'Một máy AI đang vẽ ảnh của bạn.' : `Còn ${s.queue} lượt phía trước, chờ khoảng ${s.wait < 60 ? s.wait + ' giây' : Math.ceil(s.wait / 60) + ' phút'}. Bạn giữ app mở nhé.`;
 const online = () => { if (!navigator.onLine) throw new Error('Chức năng này cần có mạng. Bạn bật Wi-Fi hoặc 4G rồi thử lại.'); };
 async function english(text, signal) {
@@ -315,7 +320,7 @@ $('edit-done').onclick = () => withBusy('Đang xuất ảnh', '', async () => {
 // ---- 4. Thư viện ----
 let libUrls = [];
 async function drawLibrary() {
-  let all; try { all = await allImages(); } catch { $('lib-info').textContent = 'Trình duyệt đang chặn bộ nhớ của app. Bạn mở app ở chế độ thường, không ẩn danh.'; return; }
+  let all; try { all = await allImages(); } catch { $('lib-info').textContent = 'Trình duyệt đang chặn bộ nhớ nên thư viện chưa dùng được ở đây. Bản cài lên máy lưu ảnh bình thường.'; return; }
   libUrls.forEach(URL.revokeObjectURL); libUrls = [];
   $('lib-empty').hidden = !!all.length; $('lib-info').hidden = !all.length;
   $('lib-info').textContent = `${all.length} ảnh, ${(all.reduce((s, r) => s + r.data.byteLength, 0) / 1048576).toFixed(1).replace('.', ',')} MB. Ảnh chỉ nằm trên máy này. Xóa app hoặc xóa dữ liệu trình duyệt sẽ mất ảnh, nên hãy tải ảnh quan trọng về máy.`;
@@ -337,7 +342,11 @@ $('install').onclick = async () => {
   const ol = document.createElement('ol'); for (const t of ['Mở trang này bằng Safari.', 'Bấm nút Chia sẻ (ô vuông có mũi tên lên).', 'Chọn "Thêm vào MH chính", rồi bấm Thêm.']) ol.append(Object.assign(document.createElement('li'), { textContent: t }));
   ask('Cài PixelVerse lên iPhone', ol, 'Đã hiểu', '');
 };
-if ('serviceWorker' in navigator) {
+self.pixelverseBack = () => { // nút quay lại của bản APK
+  if ($('ask').open) $('ask').close(); else if ($('busy').open) abort?.(); else if ($('result').open) $('result').close(); else return false;
+  return true;
+};
+if ('serviceWorker' in navigator && !self.PixelVerseAndroid) {
   navigator.serviceWorker.register('sw.js').catch(() => { });
   navigator.serviceWorker.addEventListener('controllerchange', () => { // lần mở đầu: tải lại một lần để bật đa luồng
     if (!self.crossOriginIsolated && !sessionStorage.coi && !sImg && !ed && !document.querySelector('dialog[open]')) { sessionStorage.coi = 1; location.reload(); }
