@@ -337,5 +337,10 @@ $('install').onclick = async () => {
   const ol = document.createElement('ol'); for (const t of ['Mở trang này bằng Safari.', 'Bấm nút Chia sẻ (ô vuông có mũi tên lên).', 'Chọn "Thêm vào MH chính", rồi bấm Thêm.']) ol.append(Object.assign(document.createElement('li'), { textContent: t }));
   ask('Cài PixelVerse lên iPhone', ol, 'Đã hiểu', '');
 };
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => { });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { // lần mở đầu: tải lại một lần để bật đa luồng
+    if (!self.crossOriginIsolated && !sessionStorage.coi && !sImg && !ed && !document.querySelector('dialog[open]')) { sessionStorage.coi = 1; location.reload(); }
+  });
+}
 show('style');
